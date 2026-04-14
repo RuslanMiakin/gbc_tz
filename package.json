@@ -1,0 +1,7 @@
+{
+  "name": "gbc-tz-dashboard",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "RetailCRM → Supabase dashboard for Vercel"
+}

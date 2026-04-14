@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>RCRM · Supabase dashboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
+    <style>
+      :root {
+        --bg: #0c0f14;
+        --surface: #141a24;
+        --surface2: #1b2433;
+        --border: #2a3548;
+        --text: #e8edf5;
+        --muted: #8b98ad;
+        --accent: #5b8cff;
+        --accent2: #3dd6c3;
+        --danger: #ff6b7a;
+        --radius: 14px;
+        --shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: 'DM Sans', system-ui, sans-serif;
+        background: radial-gradient(1200px 800px at 10% -10%, #1a2744 0%, transparent 55%),
+          radial-gradient(900px 600px at 100% 0%, #13232a 0%, transparent 50%), var(--bg);
+        color: var(--text);
+        line-height: 1.5;
+      }
+
+      .wrap {
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 2rem 1.25rem 3rem;
+      }
+
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 1rem;
+        margin-bottom: 2rem;
+      }
+
+      h1 {
+        font-size: clamp(1.35rem, 3vw, 1.75rem);
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        margin: 0 0 0.35rem;
+      }
+
+      .sub {
+        color: var(--muted);
+        font-size: 0.95rem;
+        max-width: 42ch;
+      }
+
+      .meta {
+        text-align: right;
+        font-size: 0.85rem;
+        color: var(--muted);
+      }
+
+      .meta strong {
+        color: var(--text);
+        font-weight: 600;
+      }
+
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 1rem;
+        margin-bottom: 1.5rem;
+      }
+
+      .card {
+        background: linear-gradient(145deg, var(--surface), var(--surface2));
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 1.1rem 1.25rem;
+        box-shadow: var(--shadow);
+      }
+
+      .card .label {
+        font-size: 0.8rem;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        margin-bottom: 0.35rem;
+      }
+
+      .card .value {
+        font-size: 1.65rem;
+        font-weight: 700;
+        letter-spacing: -0.03em;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(12, 1fr);
+        gap: 1rem;
+      }
+
+      .panel {
+        grid-column: span 12;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 1.1rem 1.25rem 1.25rem;
+        box-shadow: var(--shadow);
+      }
+
+      @media (min-width: 900px) {
+        .panel.half {
+          grid-column: span 6;
+        }
+        .panel.third {
+          grid-column: span 4;
+        }
+      }
+
+      .panel h2 {
+        font-size: 0.95rem;
+        font-weight: 600;
+        margin: 0 0 1rem;
+        color: var(--muted);
+      }
+
+      .chart-box {
+        position: relative;
+        height: 280px;
+      }
+
+      .chart-box.tall {
+        height: 320px;
+      }
+
+      .error {
+        background: rgba(255, 107, 122, 0.12);
+        border: 1px solid rgba(255, 107, 122, 0.35);
+        color: #ffc9cf;
+        padding: 1rem 1.25rem;
+        border-radius: var(--radius);
+        margin-bottom: 1.5rem;
+      }
+
+      .loading {
+        color: var(--muted);
+        padding: 2rem;
+        text-align: center;
+      }
+
+      footer {
+        margin-top: 2rem;
+        font-size: 0.8rem;
+        color: var(--muted);
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <div>
+          <h1>Заказы · RetailCRM → Supabase</h1>
+          <p class="sub">
+            Агрегаты по таблице <code style="color: var(--accent2)">rcrm_orders</code>. Данные
+            подгружаются через Vercel API (ключи не попадают в браузер).
+          </p>
+        </div>
+        <div class="meta" id="meta"></div>
+      </header>
+
+      <div id="err" class="error" hidden></div>
+      <div id="loading" class="loading">Загрузка статистики…</div>
+
+      <div id="dash" hidden>
+        <div class="cards">
+          <div class="card">
+            <div class="label">Заказов в выборке</div>
+            <div class="value" id="k-orders">—</div>
+          </div>
+          <div class="card">
+            <div class="label">Позиций в заказах</div>
+            <div class="value" id="k-lines">—</div>
+          </div>
+          <div class="card">
+            <div class="label">Единиц товара (sum qty)</div>
+            <div class="value" id="k-units">—</div>
+          </div>
+        </div>
+
+        <div class="grid">
+          <div class="panel half">
+            <h2>По статусу</h2>
+            <div class="chart-box"><canvas id="ch-status"></canvas></div>
+          </div>
+          <div class="panel half">
+            <h2>По типу заказа</h2>
+            <div class="chart-box"><canvas id="ch-type"></canvas></div>
+          </div>
+          <div class="panel">
+            <h2>Динамика по дням (created_at)</h2>
+            <div class="chart-box tall"><canvas id="ch-day"></canvas></div>
+          </div>
+          <div class="panel half">
+            <h2>Способ оформления</h2>
+            <div class="chart-box"><canvas id="ch-method"></canvas></div>
+          </div>
+          <div class="panel half">
+            <h2>Топ городов доставки</h2>
+            <div class="chart-box"><canvas id="ch-city"></canvas></div>
+          </div>
+        </div>
+      </div>
+
+      <footer>Chart.js · Supabase REST · Vercel Serverless</footer>
+    </div>
+
+    <script>
+      const PALETTE = [
+        '#5b8cff',
+        '#3dd6c3',
+        '#c78bff',
+        '#ffb454',
+        '#ff6b7a',
+        '#7ae7ff',
+        '#9ee07a',
+        '#e0a3ff',
+        '#ffd56b',
+        '#6b9fff',
+      ];
+
+      function showError(msg) {
+        const el = document.getElementById('err');
+        el.textContent = msg;
+        el.hidden = false;
+        document.getElementById('loading').hidden = true;
+      }
+
+      function chartDefaults() {
+        Chart.defaults.color = '#8b98ad';
+        Chart.defaults.borderColor = '#2a3548';
+        Chart.defaults.font.family = "'DM Sans', system-ui, sans-serif";
+      }
+
+      function doughnut(ctx, labels, data) {
+        return new Chart(ctx, {
+          type: 'doughnut',
+          data: {
+            labels,
+            datasets: [
+              {
+                data,
+                backgroundColor: labels.map((_, i) => PALETTE[i % PALETTE.length]),
+                borderWidth: 0,
+                hoverOffset: 6,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { position: 'bottom', labels: { boxWidth: 10, padding: 14 } },
+            },
+          },
+        });
+      }
+
+      function barVertical(ctx, labels, data) {
+        return new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels,
+            datasets: [
+              {
+                label: 'Кол-во',
+                data,
+                backgroundColor: labels.map((_, i) => PALETTE[i % PALETTE.length]),
+                borderRadius: 6,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              x: { grid: { display: false } },
+              y: { beginAtZero: true, ticks: { precision: 0 } },
+            },
+          },
+        });
+      }
+
+      function barHorizontal(ctx, labels, data) {
+        return new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels,
+            datasets: [
+              {
+                label: 'Заказов',
+                data,
+                backgroundColor: PALETTE[0],
+                borderRadius: 6,
+              },
+            ],
+          },
+          options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              x: { beginAtZero: true, ticks: { precision: 0 } },
+              y: { grid: { display: false } },
+            },
+          },
+        });
+      }
+
+      function lineChart(ctx, labels, data) {
+        return new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [
+              {
+                label: 'Заказов',
+                data,
+                borderColor: PALETTE[0],
+                backgroundColor: 'rgba(91, 140, 255, 0.15)',
+                fill: true,
+                tension: 0.35,
+                pointRadius: 0,
+                pointHoverRadius: 4,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              x: { grid: { display: false } },
+              y: { beginAtZero: true, ticks: { precision: 0 } },
+            },
+          },
+        });
+      }
+
+      async function load() {
+        chartDefaults();
+        let res;
+        try {
+          res = await fetch('/api/stats');
+        } catch (e) {
+          showError('Сеть: не удалось запросить /api/stats. Локально запустите через vercel dev.');
+          return;
+        }
+        const raw = await res.text();
+        let data;
+        try {
+          data = JSON.parse(raw);
+        } catch {
+          showError('Некорректный ответ API: ' + raw.slice(0, 200));
+          return;
+        }
+        if (!res.ok) {
+          showError(data.error || 'Ошибка API');
+          return;
+        }
+
+        document.getElementById('loading').hidden = true;
+        document.getElementById('dash').hidden = false;
+
+        const m = data.meta || {};
+        document.getElementById('meta').innerHTML =
+          'Строк в агрегации: <strong>' +
+          (m.rowCount ?? '—') +
+          '</strong><br />Обновлено: <strong>' +
+          (m.fetchedAt ? new Date(m.fetchedAt).toLocaleString('ru-RU') : '—') +
+          '</strong>';
+
+        const s = data.summary || {};
+        document.getElementById('k-orders').textContent = s.orders ?? '0';
+        document.getElementById('k-lines').textContent = s.lineItems ?? '0';
+        document.getElementById('k-units').textContent = s.units ?? '0';
+
+        const c = data.charts || {};
+        const st = c.byStatus || [];
+        const ot = c.byOrderType || [];
+        const om = c.byOrderMethod || [];
+        const day = c.ordersByDay || [];
+        const cities = c.topCities || [];
+
+        doughnut(
+          document.getElementById('ch-status'),
+          st.map((x) => x.label),
+          st.map((x) => x.value)
+        );
+        doughnut(
+          document.getElementById('ch-type'),
+          ot.map((x) => x.label),
+          ot.map((x) => x.value)
+        );
+        lineChart(
+          document.getElementById('ch-day'),
+          day.map((x) => x.date),
+          day.map((x) => x.count)
+        );
+        barVertical(
+          document.getElementById('ch-method'),
+          om.map((x) => x.label),
+          om.map((x) => x.value)
+        );
+        barHorizontal(
+          document.getElementById('ch-city'),
+          cities.map((x) => x.label),
+          cities.map((x) => x.value)
+        );
+      }
+
+      load();
+    </script>
+  </body>
+</html>
